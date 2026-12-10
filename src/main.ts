@@ -20,6 +20,8 @@ interface PlacedSnowman {
   quote: string;
   justPopped: boolean;
   justHit: boolean;
+  hitCount: number;
+  hitWindowStart: number;
 }
 
 const AudioEngine = {
@@ -111,6 +113,9 @@ const SNOWMAN_SCARVES = [
 ];
 const SNOWMAN_FACES = ['smile', 'cool', 'shy'];
 const HIT_QUOTES = ['好冰呀！❄️', '别砸啦哈哈 😆', '再来一个！⛄', '哇呀被砸中了！'];
+const SNOWMAN_BREAK_HITS = 10;
+const SNOWMAN_BREAK_WINDOW_MS = 15000;
+const HIT_QUOTE_DISPLAY_MS = 2800;
 
 // 与 snow.ts 保持一致：任务栏上沿 + 积雪封顶高度
 const CONTROL_BAR_RESERVE = 56;
@@ -305,7 +310,10 @@ function renderSnowmen() {
     const badge = sm.stage < 3
       ? `<div style="margin-bottom:2px;padding:2px 8px;border-radius:99px;background:rgba(15,23,42,0.8);font-size:10px;color:#bae6fd;">(${sm.stage}/3)</div>`
       : (sm.quote ? `<div style="margin-bottom:2px;padding:2px 8px;border-radius:10px;background:#fff;color:#1e293b;font-size:11px;font-weight:600;">${sm.quote}</div>` : '');
-    el.innerHTML = `${badge}<div class="${sm.justPopped ? 'snowball-pop' : ''} ${sm.justHit ? 'snowman-hit' : ''}" style="width:100%;">${buildSnowmanSVG(sm)}</div>`;
+    const hits = sm.stage >= 3 && sm.hitCount > 0
+      ? `<div style="margin-bottom:2px;padding:2px 8px;border-radius:99px;background:rgba(14,165,233,.82);font-size:10px;color:white;">❄️ ${sm.hitCount}/${SNOWMAN_BREAK_HITS}</div>`
+      : '';
+    el.innerHTML = `${hits}${badge}<div class="${sm.justPopped ? 'snowball-pop' : ''} ${sm.justHit ? 'snowman-hit' : ''}" style="width:100%;">${buildSnowmanSVG(sm)}</div>`;
     sm.justPopped = false;
     sm.justHit = false;
 
@@ -363,6 +371,17 @@ const fxCtx = fxCanvas.getContext('2d')!;
 let rollingBall: { x: number; y: number; r: number; lastX: number; lastY: number } | null = null;
 const projectiles: { startX: number; startY: number; targetX: number; targetY: number; progress: number }[] = [];
 const bursts: { x: number; y: number; vx: number; vy: number; r: number; alpha: number }[] = [];
+const crystalBursts: { x: number; y: number; vx: number; vy: number; angle: number; spin: number; size: number; life: number; color: string }[] = [];
+
+function createCrystalSnowBurst(x: number, y: number) {
+  const colors = ['#ffffff', '#e0f2fe', '#bae6fd', '#f0f9ff'];
+  for (let i = 0; i < 24; i++) {
+    const angle = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.12;
+    const speed = 2 + Math.random() * 4.6;
+    crystalBursts.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 1.2, angle, spin: (Math.random() - 0.5) * 0.12, size: 5 + Math.random() * 4, life: 1, color: colors[Math.floor(Math.random() * colors.length)] });
+  }
+  AudioEngine.playChime(1046.5, 0.65);
+}
 
 function createSnowBurst(x: number, y: number) {
   for (let i = 0; i < 16; i++) {
@@ -399,6 +418,8 @@ function placeOrStackSnowball(x: number, y: number) {
       quote: '',
       justPopped: true,
       justHit: false,
+      hitCount: 0,
+      hitWindowStart: 0,
     });
     AudioEngine.playChime(523.25, 0.25);
   }
@@ -413,10 +434,29 @@ function handleSnowballImpact(x: number, y: number) {
     if (Math.hypot(x - sm.x, y - (sm.y - 60)) < 65) {
       sm.justHit = true;
       if (sm.stage >= 3) {
+        const now = Date.now();
+        if (!sm.hitWindowStart || now - sm.hitWindowStart > SNOWMAN_BREAK_WINDOW_MS) {
+          sm.hitWindowStart = now;
+          sm.hitCount = 0;
+        }
+        sm.hitCount++;
+        if (sm.hitCount >= SNOWMAN_BREAK_HITS) {
+          createCrystalSnowBurst(sm.x, sm.y - 65);
+          placedSnowmen.splice(placedSnowmen.indexOf(sm), 1);
+          renderSnowmen();
+          syncHitBoxes();
+          return;
+        }
         sm.dizzy = true;
-        sm.quote = HIT_QUOTES[Math.floor(Math.random() * HIT_QUOTES.length)];
+        sm.quote = `${HIT_QUOTES[Math.floor(Math.random() * HIT_QUOTES.length)]} ${Math.max(0, SNOWMAN_BREAK_WINDOW_MS - (now - sm.hitWindowStart)) / 1000 | 0}s`;
         renderSnowmen();
-        setTimeout(() => { sm.dizzy = false; sm.quote = ''; renderSnowmen(); }, 1150);
+        const hitWindowStart = sm.hitWindowStart;
+        setTimeout(() => {
+          sm.dizzy = false;
+          if (Date.now() - hitWindowStart >= SNOWMAN_BREAK_WINDOW_MS) { sm.hitCount = 0; sm.hitWindowStart = 0; }
+          sm.quote = '';
+          renderSnowmen();
+        }, HIT_QUOTE_DISPLAY_MS);
       } else renderSnowmen();
       return;
     }
@@ -443,6 +483,29 @@ function fxLoop() {
     if (b.alpha <= 0) { bursts.splice(i, 1); continue; }
     fxCtx.beginPath(); fxCtx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
     fxCtx.fillStyle = `rgba(248, 250, 252, ${b.alpha})`; fxCtx.fill();
+  }
+  for (let i = crystalBursts.length - 1; i >= 0; i--) {
+    const p = crystalBursts[i];
+    p.x += p.vx; p.y += p.vy; p.vx *= 0.985; p.vy = p.vy * 0.985 + 0.035; p.angle += p.spin; p.life -= 0.02;
+    if (p.life <= 0) { crystalBursts.splice(i, 1); continue; }
+    fxCtx.save();
+    fxCtx.translate(p.x, p.y); fxCtx.rotate(p.angle); fxCtx.globalAlpha = Math.min(1, p.life * 1.6);
+    fxCtx.strokeStyle = p.color;
+    fxCtx.lineWidth = Math.max(1, p.size * 0.16); fxCtx.lineCap = 'round';
+    fxCtx.beginPath();
+    for (let arm = 0; arm < 6; arm++) {
+      const a = (Math.PI * arm) / 3;
+      const ex = Math.cos(a) * p.size; const ey = Math.sin(a) * p.size;
+      fxCtx.moveTo(0, 0); fxCtx.lineTo(ex, ey);
+      const branchStart = p.size * 0.48;
+      for (const side of [-1, 1]) {
+        const bx = Math.cos(a) * branchStart; const by = Math.sin(a) * branchStart;
+        const ba = a + side * 0.78;
+        fxCtx.moveTo(bx, by); fxCtx.lineTo(bx + Math.cos(ba) * p.size * 0.36, by + Math.sin(ba) * p.size * 0.36);
+      }
+    }
+    fxCtx.stroke();
+    fxCtx.restore();
   }
   if (rollingBall) {
     fxCtx.beginPath();
@@ -606,7 +669,8 @@ function placeBar(centerX: number, bottomY: number) {
 
 async function initBarPosition() {
   try {
-    const saved = localStorage.getItem('xmas-bar-pos');
+    // v2 deliberately resets old bottom-docked defaults to the new top layout once.
+    const saved = localStorage.getItem('xmas-bar-pos-v2');
     if (saved) {
       const parsed = JSON.parse(saved) as { x: number; y: number };
       barPos = parsed;
@@ -620,7 +684,7 @@ async function initBarPosition() {
   } catch { /* 忽略损坏的本地数据 */ }
   try {
     const anchor = await invoke<{ x: number; y: number } | null>('get_bar_anchor');
-    if (anchor) placeBar(anchor.x, anchor.y);
+    if (anchor) placeBar(anchor.x, anchor.y + controlBar.offsetHeight);
   } catch { /* 后端不可用时保持原样式 */ }
   syncHitBoxes();
 }
@@ -656,7 +720,7 @@ controlBar.addEventListener('pointermove', (e) => {
 const endBarDrag = () => {
   if (!barDragging) return;
   barDragging = false;
-  if (barPos) localStorage.setItem('xmas-bar-pos', JSON.stringify(barPos));
+  if (barPos) localStorage.setItem('xmas-bar-pos-v2', JSON.stringify(barPos));
   syncHitBoxes();
 };
 controlBar.addEventListener('pointerup', endBarDrag);
@@ -675,6 +739,13 @@ invoke<TaskbarBase[]>('get_taskbar_bases')
   .catch(() => {});
 
 initBarPosition();
+invoke<{ x: number; y: number } | null>('get_tree_anchor').then((anchor) => {
+  if (!anchor || treeDrag) return;
+  petWindow.style.right = 'auto';
+  petWindow.style.bottom = 'auto';
+  petWindow.style.left = `${anchor.x}px`;
+  petWindow.style.top = `${anchor.y}px`;
+}).catch(() => {});
 setTimeout(() => {
   const level = SNOW_LEVELS[state.snowIdx];
   emit('snow-density-changed', { count: level.count, scale: level.scale }).catch(() => {});

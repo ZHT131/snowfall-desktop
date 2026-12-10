@@ -307,7 +307,28 @@ fn get_bar_anchor(app: tauri::AppHandle) -> Option<BarAnchor> {
     let scale = win.scale_factor().ok()?;
     Some(BarAnchor {
         x: ((mpos.x as f64 + msize.width as f64 / 2.0) - wpos.x as f64) / scale,
-        y: ((mpos.y as f64 + msize.height as f64) - wpos.y as f64) / scale - 12.0,
+        y: (mpos.y as f64 - wpos.y as f64) / scale + 12.0,
+    })
+}
+
+#[tauri::command]
+fn get_tree_anchor(app: tauri::AppHandle) -> Option<BarAnchor> {
+    let win = app.get_webview_window("christmas-pet")?;
+    let primary = app.primary_monitor().ok().flatten()?;
+    let mpos = primary.position();
+    let msize = primary.size();
+    let wpos = win.outer_position().ok()?;
+    let scale = win.scale_factor().ok()?;
+    #[cfg(target_os = "windows")]
+    let taskbar_top = taskbar_probe::segments().into_iter()
+        .find(|s| s.x1 == mpos.x && s.top == mpos.y)
+        .map(|s| s.work_bottom as f64)
+        .unwrap_or((mpos.y + msize.height as i32) as f64 - 56.0);
+    #[cfg(not(target_os = "windows"))]
+    let taskbar_top = (mpos.y + msize.height as i32) as f64 - 56.0;
+    Some(BarAnchor {
+        x: (mpos.x as f64 + msize.width as f64 - wpos.x as f64) / scale - 273.0,
+        y: (taskbar_top - wpos.y as f64) / scale - 322.0,
     })
 }
 
@@ -328,6 +349,7 @@ pub fn run() {
             update_ghost_hit_boxes,
             set_ghost_mode,
             get_bar_anchor,
+            get_tree_anchor,
             get_taskbar_bases,
             get_monitor_rects,
             get_snow_screen,
@@ -362,7 +384,11 @@ pub fn run() {
             let menu = Menu::with_items(app, &[&toggle_bar, &toggle_ghost, &quit_item])?;
 
             let ghost_for_tray = Arc::clone(&ghost_mode);
+            let tray_icon = app.default_window_icon().cloned()
+                .expect("default application icon is required for the system tray");
             TrayIconBuilder::new()
+                .icon(tray_icon)
+                .tooltip("雪落桌面")
                 .menu(&menu)
                 .on_menu_event(move |app, event| match event.id.as_ref() {
                     "toggle_bar" => {

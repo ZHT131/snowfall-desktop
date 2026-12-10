@@ -39,12 +39,16 @@ const baseYAt = (x: number): number => {
   return seg ? seg.y : canvas.height - CONTROL_BAR_RESERVE;
 };
 let snowHeights: number[] = [];
+let snowBankDirty = true;
+let snowBankCanvas: HTMLCanvasElement | null = null;
+let snowBankCtx: CanvasRenderingContext2D | null = null;
 
 function initSnowHeights() {
   const cols = Math.ceil(canvas.width / SNOW_STEP) + 2;
   // Begin flush with the reported taskbar edge. The visual bank grows only
   // as flakes land, instead of appearing as a pre-existing blanket.
   snowHeights = new Array(cols).fill(0).map((_, i) => Math.max(0, 0.3 + Math.sin(i * 0.25) * 0.25 + Math.cos(i * 0.11) * 0.15));
+  snowBankDirty = true;
 }
 
 function getSnowHeightAt(x: number): number {
@@ -59,6 +63,7 @@ function addSnowAt(x: number, amount: number) {
   snowHeights[idx] = Math.min(MAX_SNOW_BANK, snowHeights[idx] + amount);
   snowHeights[idx - 1] = Math.min(MAX_SNOW_BANK, snowHeights[idx - 1] + amount * 0.45);
   snowHeights[idx + 1] = Math.min(MAX_SNOW_BANK, snowHeights[idx + 1] + amount * 0.45);
+  snowBankDirty = true;
 }
 
 function consumeSnowAt(x: number, radius: number) {
@@ -68,6 +73,7 @@ function consumeSnowAt(x: number, radius: number) {
   for (let i = center - span; i <= center + span; i++) {
     if (i >= 0 && i < snowHeights.length && snowHeights[i] > 5) {
       snowHeights[i] -= Math.min(snowHeights[i] - 5, 0.9);
+      snowBankDirty = true;
     }
   }
 }
@@ -101,21 +107,21 @@ function resize() {
   syncFlakes();
 }
 
-function drawSnowBank() {
+function drawSnowBank(target: CanvasRenderingContext2D, width: number, height: number) {
   if (!snowHeights.length) return;
   if (localBaseY !== null) {
     const y = localBaseY;
-    ctx.beginPath();
-    ctx.moveTo(0, y - getSnowHeightAt(0));
-    for (let i = 0; i < snowHeights.length; i++) ctx.lineTo(Math.min(canvas.width, i * SNOW_STEP), y - snowHeights[i]);
-    ctx.lineTo(canvas.width, y + TASKBAR_OVERLAP);
-    ctx.lineTo(0, y + TASKBAR_OVERLAP);
-    ctx.closePath();
-    const grad = ctx.createLinearGradient(0, y - MAX_SNOW_BANK, 0, y);
+    target.beginPath();
+    target.moveTo(0, y - getSnowHeightAt(0));
+    for (let i = 0; i < snowHeights.length; i++) target.lineTo(Math.min(width, i * SNOW_STEP), y - snowHeights[i]);
+    target.lineTo(width, y + TASKBAR_OVERLAP);
+    target.lineTo(0, y + TASKBAR_OVERLAP);
+    target.closePath();
+    const grad = target.createLinearGradient(0, y - MAX_SNOW_BANK, 0, y);
     grad.addColorStop(0, 'rgba(248, 250, 252, 0.9)');
     grad.addColorStop(1, 'rgba(203, 213, 225, 0.95)');
-    ctx.fillStyle = grad;
-    ctx.fill();
+    target.fillStyle = grad;
+    target.fill();
     return;
   }
   // Paint each monitor segment independently: displays can have different
@@ -129,30 +135,50 @@ function drawSnowBank() {
     if (right <= left || segment.y < -2 || segment.y > canvas.height + 2) continue;
     const first = Math.max(0, Math.floor(left / SNOW_STEP));
     const last = Math.min(snowHeights.length - 1, Math.ceil(right / SNOW_STEP));
-    ctx.beginPath();
-    ctx.moveTo(left, segment.y - getSnowHeightAt(left));
+    target.beginPath();
+    target.moveTo(left, segment.y - getSnowHeightAt(left));
     for (let i = first; i <= last; i++) {
       const x = Math.min(right, Math.max(left, i * SNOW_STEP));
-      ctx.lineTo(x, segment.y - snowHeights[i]);
+      target.lineTo(x, segment.y - snowHeights[i]);
     }
-    ctx.lineTo(right, segment.y - getSnowHeightAt(right));
+    target.lineTo(right, segment.y - getSnowHeightAt(right));
     // Close the bank just below the taskbar edge. Starting/ending the path on
     // the top snow surface caused a full-width horizontal stroke across both
     // monitors in the previous version.
-    ctx.lineTo(right, segment.y + TASKBAR_OVERLAP);
-    ctx.lineTo(left, segment.y + TASKBAR_OVERLAP);
-    ctx.closePath();
-    const grad = ctx.createLinearGradient(0, segment.y - MAX_SNOW_BANK, 0, segment.y);
+    target.lineTo(right, segment.y + TASKBAR_OVERLAP);
+    target.lineTo(left, segment.y + TASKBAR_OVERLAP);
+    target.closePath();
+    const grad = target.createLinearGradient(0, segment.y - MAX_SNOW_BANK, 0, segment.y);
     grad.addColorStop(0, 'rgba(248, 250, 252, 0.9)');
     grad.addColorStop(1, 'rgba(203, 213, 225, 0.95)');
-    ctx.fillStyle = grad;
-    ctx.fill();
+    target.fillStyle = grad;
+    target.fill();
+  }
+}
+
+function redrawSnowBank() {
+  if (!snowBankCanvas || !snowBankCtx) {
+    snowBankCanvas = document.createElement('canvas');
+    snowBankCanvas.width = canvas.width;
+    snowBankCanvas.height = canvas.height;
+    snowBankCtx = snowBankCanvas.getContext('2d');
+  }
+  if (snowBankCanvas.width !== canvas.width || snowBankCanvas.height !== canvas.height) {
+    snowBankCanvas.width = canvas.width;
+    snowBankCanvas.height = canvas.height;
+    snowBankDirty = true;
+  }
+  if (snowBankDirty && snowBankCtx) {
+    snowBankCtx.clearRect(0, 0, canvas.width, canvas.height);
+    drawSnowBank(snowBankCtx, canvas.width, canvas.height);
+    snowBankDirty = false;
   }
 }
 
 function loop() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  drawSnowBank();
+  redrawSnowBank();
+  if (snowBankCanvas) ctx.drawImage(snowBankCanvas, 0, 0);
 
   for (const f of flakes) {
     f.y += f.speedY;
@@ -210,8 +236,9 @@ listen<{ x: number; radius: number }>('snow-consumed', (e) => {
 
 listen<TaskbarBase[]>('taskbar-bases-changed', (e) => {
   taskbarBases = e.payload;
+  snowBankDirty = true;
 });
-listen<MonitorRect[]>('monitor-rects-changed', (e) => { monitorRects = e.payload; syncFlakes(); });
+listen<MonitorRect[]>('monitor-rects-changed', (e) => { monitorRects = e.payload; syncFlakes(); snowBankDirty = true; });
 invoke<TaskbarBase[]>('get_taskbar_bases')
   .then((bases) => { if (bases.length) taskbarBases = bases; })
   .catch(() => {});
