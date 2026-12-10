@@ -136,3 +136,4 @@ html, body {
 
 .snowball-cursor { cursor: crosshair !important; }
 .hidden { display: none !important; }
+#pet-window.tree-hidden { display: none !important; }

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "XmasDesktopPet",
+  "productName": "雪落桌面",
   "version": "1.0.0",
   "identifier": "com.xmas.desktoppet",
   "build": {

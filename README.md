@@ -1,4 +1,6 @@
-# 🎄 Xmas Desktop Pet (Tauri 2 跨平台圣诞桌面应用)
+# ❄️ 雪落桌面 (Tauri 2 跨平台桌面飘雪应用)
+
+![雪落桌面项目介绍](docs/雪落桌面介绍.png)
 
 基于 **Tauri 2 + TypeScript + Rust** 构建的轻量级跨平台桌面叠加应用：
 - **双窗口分层**：`snow-overlay` 全屏永久穿透飘雪层 + `christmas-pet` 局部动态穿透互动层。

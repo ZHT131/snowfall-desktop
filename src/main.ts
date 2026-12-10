@@ -528,6 +528,14 @@ document.getElementById('btn-snow')!.addEventListener('click', () => {
   emit('snow-density-changed', { count: level.count, scale: level.scale }).catch(() => {});
   invoke('set_snow_density', { count: level.count, scale: level.scale }).catch(() => {});
 });
+document.getElementById('btn-tree-visibility')!.addEventListener('click', (e) => {
+  const tree = document.getElementById('pet-window')!;
+  const button = e.currentTarget as HTMLButtonElement;
+  const hide = !tree.classList.contains('tree-hidden');
+  tree.classList.toggle('tree-hidden', hide);
+  button.textContent = hide ? '🎄 显示圣诞树' : '🎄 隐藏圣诞树';
+  syncHitBoxes();
+});
 document.getElementById('btn-shake')!.addEventListener('click', () => {
   const wrapper = document.getElementById('tree-wrapper')!;
   wrapper.classList.remove('tree-shaking');

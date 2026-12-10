@@ -358,7 +358,7 @@ pub fn run() {
             // 3. 系统托盘：显示/隐藏操作栏、切换纯观赏穿透模式 & 退出
             let toggle_bar = MenuItem::with_id(app, "toggle_bar", "显示/隐藏操作栏", true, None::<&str>)?;
             let toggle_ghost = MenuItem::with_id(app, "toggle_ghost", "开启/关闭纯观赏穿透模式", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "退出圣诞桌面", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "退出雪落桌面", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&toggle_bar, &toggle_ghost, &quit_item])?;
 
             let ghost_for_tray = Arc::clone(&ghost_mode);
