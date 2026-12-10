@@ -1,0 +1,7 @@
+node_modules
+dist
+.rust
+src-tauri/target
+src-tauri/gen
+*.log
+.DS_Store

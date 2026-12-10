@@ -1,0 +1,21 @@
+[package]
+name = "xmas-desktop-pet"
+version = "1.0.0"
+description = "Cross-platform interactive Christmas desktop overlay"
+authors = ["Xmas Desktop Pet"]
+edition = "2021"
+
+[lib]
+name = "xmas_desktop_pet_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }

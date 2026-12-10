@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cozy Xmas Desktop Pet</title>
+  <link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body>
+  <canvas id="fx-canvas" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:25;"></canvas>
+  <div id="snowmen-layer" style="position:fixed;inset:0;pointer-events:none;z-index:30;"></div>
+
+  <!-- 圣诞树主体 -->
+  <div id="pet-window" style="position:fixed;right:32px;bottom:82px;width:255px;z-index:30;">
+    <div id="fx-layer" style="position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:20;"></div>
+    <div id="tree-wrapper" style="position:relative;cursor:grab;display:flex;flex-direction:column;align-items:center;">
+      <svg id="xmas-svg" viewBox="0 0 280 340" style="width:100%;height:auto;filter:drop-shadow(0 14px 24px rgba(0,0,0,0.5));">
+        <defs>
+          <radialGradient id="starGlowGrad" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#fef08a" stop-opacity="0.95" />
+            <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="treeGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#22c55e" />
+            <stop offset="100%" stop-color="#15803d" />
+          </linearGradient>
+          <linearGradient id="treeGrad2" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#16a34a" />
+            <stop offset="100%" stop-color="#14532d" />
+          </linearGradient>
+          <linearGradient id="potGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#92400e" />
+            <stop offset="50%" stop-color="#b45309" />
+            <stop offset="100%" stop-color="#78350f" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="140" cy="316" rx="82" ry="12" fill="rgba(226, 232, 240, 0.16)" />
+        <rect x="126" y="268" width="28" height="32" rx="4" fill="#78350f" />
+        <path d="M108 288 L172 288 L164 316 C163 319 160 321 156 321 L124 321 C120 321 117 319 116 316 Z" fill="url(#potGrad)" />
+        <rect x="103" y="282" width="74" height="9" rx="4.5" fill="#d97706" />
+        <path d="M140 135 C105 182 65 225 46 266 C44 271 48 275 54 275 L226 275 C232 275 236 271 234 266 C215 225 175 182 140 135 Z" fill="url(#treeGrad2)" />
+        <path d="M62 250 Q78 262 96 252 Q115 264 140 253 Q165 264 184 252 Q202 262 218 250" fill="none" stroke="rgba(248,250,252,0.75)" stroke-width="5" stroke-linecap="round" />
+        <path d="M140 88 C110 132 78 172 62 210 C60 215 64 219 70 219 L210 219 C216 219 220 215 218 210 C202 172 170 132 140 88 Z" fill="url(#treeGrad1)" />
+        <path d="M78 196 Q96 207 114 198 Q140 210 166 198 Q184 207 202 196" fill="none" stroke="rgba(248,250,252,0.8)" stroke-width="4.5" stroke-linecap="round" />
+        <path d="M140 44 C118 82 94 116 82 150 C80 155 84 159 90 159 L190 159 C196 159 200 155 198 150 C186 116 162 82 140 44 Z" fill="#22c55e" />
+        <path d="M96 138 Q118 148 140 139 Q162 148 184 138" fill="none" stroke="rgba(248,250,252,0.85)" stroke-width="4" stroke-linecap="round" />
+        <g id="lights-layer"></g>
+        <g id="ornaments-layer"></g>
+        <g id="topper-layer" class="ornament-item"></g>
+        <g transform="translate(205, 266)">
+          <g id="mini-snowman" class="snowman-bob" style="cursor:pointer;">
+            <circle cx="22" cy="34" r="15" fill="#f8fafc" />
+            <circle cx="22" cy="14" r="11" fill="#ffffff" />
+            <rect x="13" y="21" width="18" height="4.5" rx="2.2" fill="#ef4444" />
+            <rect x="24" y="23" width="4.5" height="10" rx="2" fill="#dc2626" />
+            <circle cx="18" cy="12" r="1.5" fill="#1e293b" />
+            <circle cx="26" cy="12" r="1.5" fill="#1e293b" />
+            <polygon points="22,14 29,16 22,17.5" fill="#f97316" />
+            <path d="M12 7 C14 -2 29 -2 31 7 Z" fill="#ef4444" />
+            <rect x="10" y="5.5" width="24" height="3.5" rx="1.7" fill="#ffffff" />
+            <circle cx="22" cy="-1" r="3" fill="#ffffff" />
+          </g>
+        </g>
+      </svg>
+
+      <button type="button" id="dropped-gift" class="ctrl-btn hidden" style="margin-top:-12px;background:#f43f5e;border-color:#fda4af;">
+        🎁 点开圣诞惊喜
+      </button>
+    </div>
+  </div>
+
+  <!-- 祝福弹窗 -->
+  <div id="wish-modal" class="hidden" style="position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:transparent;pointer-events:none;">
+    <div class="glass-panel wish-card" style="border-radius:16px;padding:20px;max-width:300px;width:90%;text-align:center;pointer-events:auto;">
+      <div style="font-size:32px;margin-bottom:8px;">🎄✨</div>
+      <div style="font-size:15px;font-weight:600;color:#fde68a;margin-bottom:8px;">来自圣诞树的祝福</div>
+      <p id="wish-text" style="font-size:13px;line-height:1.6;color:#e2e8f0;margin:0 0 14px;"></p>
+      <button type="button" id="close-wish-btn" class="ctrl-btn" style="width:100%;justify-content:center;background:#fbbf24;color:#0f172a;font-weight:700;">收下祝福</button>
+    </div>
+  </div>
+
+  <!-- 底部控制胶囊 -->
+  <div id="control-bar" class="glass-panel ctrl-bar">
+    <button type="button" id="btn-theme" class="ctrl-btn">🎨 <span id="label-theme">经典红金</span></button>
+    <button type="button" id="btn-lights" class="ctrl-btn">💡 <span id="label-lights">暖黄呼吸</span></button>
+    <button type="button" id="btn-topper" class="ctrl-btn">⭐ <span id="label-topper">金星</span></button>
+    <button type="button" id="btn-snow" class="ctrl-btn">❄️ <span id="label-snow">适中</span></button>
+    <button type="button" id="btn-shake" class="ctrl-btn active-amber">🔔 摇一摇</button>
+    <button type="button" id="btn-throw" class="ctrl-btn">⛄ <span id="label-throw">扔雪球: 关</span></button>
+    <button type="button" id="btn-clear-snowmen" class="ctrl-btn">🧹 清空雪人 (<span id="snowmen-count">0</span>)</button>
+    <button type="button" id="btn-sound" class="ctrl-btn"><span id="icon-sound">🔊</span></button>
+    <button type="button" id="btn-ghost" class="ctrl-btn active-emerald">🖱️ <span id="label-ghost">穿透: 关</span></button>
+    <button type="button" id="btn-hide-bar" class="ctrl-btn" title="隐藏操作栏">🙈</button>
+  </div>
+  <button type="button" id="show-bar-btn" class="ctrl-btn hidden" style="position:fixed;left:12px;bottom:12px;z-index:41;" title="显示操作栏">👁 操作栏</button>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
