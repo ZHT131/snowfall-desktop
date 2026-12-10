@@ -162,9 +162,8 @@ fn get_monitor_rects(app: tauri::AppHandle) -> Vec<MonitorRect> {
 
 /// 读取每块显示器任务栏上沿，换算成当前窗口的 CSS 坐标。
 fn taskbar_bases(app: &tauri::AppHandle) -> Vec<TaskbarBase> {
-    // Coordinates are consumed by the snow overlay canvas. Use that window's
-    // physical origin and DPI, never the separate interactive window's.
-    let win = match app.get_webview_window("snow-overlay") {
+    // The interactive hit regions live in christmas-pet's webview.
+    let win = match app.get_webview_window("christmas-pet") {
         Some(w) => w,
         None => return Vec::new(),
     };
