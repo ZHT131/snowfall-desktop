@@ -13,18 +13,6 @@
     "macOSPrivateApi": true,
     "windows": [
       {
-        "label": "snow-overlay",
-        "url": "snow.html",
-        "transparent": true,
-        "decorations": false,
-        "alwaysOnTop": true,
-        "skipTaskbar": true,
-        "shadow": false,
-        "resizable": false,
-        "visible": false,
-        "focus": false
-      },
-      {
         "label": "christmas-pet",
         "url": "index.html",
         "transparent": true,

@@ -6,7 +6,7 @@ use std::sync::{
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    Emitter, Manager, PhysicalPosition, PhysicalSize, State,
+    Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindowBuilder,
 };
 
 #[derive(Clone, Deserialize)]
@@ -21,9 +21,18 @@ pub struct AppState {
     pub hit_boxes: Arc<Mutex<Vec<HitBox>>>,
     pub ghost_hit_boxes: Arc<Mutex<Vec<HitBox>>>,
     pub ghost_mode: Arc<AtomicBool>,
+    pub snow_density: Arc<Mutex<(usize, f64)>>,
 }
 
-const OVERLAY_LABELS: [&str; 2] = ["snow-overlay", "christmas-pet"];
+#[tauri::command]
+fn set_snow_density(count: usize, scale: f64, state: State<AppState>) {
+    if let Ok(mut density) = state.snow_density.lock() { *density = (count, scale); }
+}
+
+#[tauri::command]
+fn get_snow_density(state: State<AppState>) -> (usize, f64) {
+    state.snow_density.lock().map(|value| *value).unwrap_or((90, 1.0))
+}
 
 #[derive(Clone, Serialize)]
 pub struct TaskbarBase {
@@ -101,7 +110,7 @@ mod taskbar_probe {
     }
 
     pub fn segments() -> Vec<Segment> {
-        let mut segments = Vec::new();
+        let mut segments: Vec<Segment> = Vec::new();
         unsafe {
             EnumDisplayMonitors(
                 std::ptr::null_mut(),
@@ -185,6 +194,48 @@ fn get_taskbar_bases(app: tauri::AppHandle) -> Vec<TaskbarBase> {
     taskbar_bases(&app)
 }
 
+#[derive(Clone, Serialize)]
+struct SnowScreen {
+    y: f64,
+}
+
+#[tauri::command]
+fn get_snow_screen(window: tauri::WebviewWindow) -> Option<SnowScreen> {
+    let position = window.outer_position().ok()?;
+    let scale = window.scale_factor().ok()?;
+    #[cfg(target_os = "windows")]
+    {
+        let screen = taskbar_probe::segments().into_iter().find(|s| s.x1 == position.x && s.top == position.y)?;
+        Some(SnowScreen { y: (screen.work_bottom - position.y) as f64 / scale })
+    }
+    #[cfg(not(target_os = "windows"))]
+    { let _ = (position, scale); None }
+}
+
+fn fit_snow_windows(app: &tauri::AppHandle) {
+    #[cfg(target_os = "windows")]
+    {
+        let screens = taskbar_probe::segments();
+        for (i, screen) in screens.iter().enumerate() {
+            let label = format!("snow-screen-{i}");
+            let win = if let Some(w) = app.get_webview_window(&label) { w } else {
+                match WebviewWindowBuilder::new(app, &label, WebviewUrl::App("snow.html".into()))
+                    .transparent(true).decorations(false).always_on_top(true).skip_taskbar(true)
+                    .shadow(false).resizable(false).focused(false).visible(false).build() {
+                    Ok(w) => w, Err(_) => continue,
+                }
+            };
+            let _ = win.set_position(PhysicalPosition::new(screen.x1, screen.top));
+            let _ = win.set_size(PhysicalSize::new((screen.x2 - screen.x1) as u32, (screen.bottom - screen.top) as u32));
+            let _ = win.set_ignore_cursor_events(true);
+            let _ = win.show();
+        }
+        for i in screens.len()..8 {
+            if let Some(win) = app.get_webview_window(&format!("snow-screen-{i}")) { let _ = win.hide(); }
+        }
+    }
+}
+
 /// 计算所有显示器拼成的“虚拟桌面”物理像素边界。
 fn virtual_desktop_bounds(app: &tauri::AppHandle) -> Option<(i32, i32, u32, u32)> {
     let monitors = app.available_monitors().ok()?;
@@ -212,7 +263,7 @@ fn virtual_desktop_bounds(app: &tauri::AppHandle) -> Option<(i32, i32, u32, u32)
 /// 把两个透明层铺满整个虚拟桌面。
 fn fit_overlays(app: &tauri::AppHandle, bounds: (i32, i32, u32, u32)) {
     let (x, y, width, height) = bounds;
-    for label in OVERLAY_LABELS {
+    for label in ["christmas-pet"] {
         if let Some(win) = app.get_webview_window(label) {
             let _ = win.set_position(PhysicalPosition::new(x, y));
             let _ = win.set_size(PhysicalSize::new(width, height));
@@ -271,6 +322,7 @@ pub fn run() {
             hit_boxes: Arc::clone(&hit_boxes),
             ghost_hit_boxes: Arc::clone(&ghost_hit_boxes),
             ghost_mode: Arc::clone(&ghost_mode),
+            snow_density: Arc::new(Mutex::new((90, 1.0))),
         })
         .invoke_handler(tauri::generate_handler![
             update_hit_boxes,
@@ -279,6 +331,9 @@ pub fn run() {
             get_bar_anchor,
             get_taskbar_bases,
             get_monitor_rects,
+            get_snow_screen,
+            set_snow_density,
+            get_snow_density,
         ])
         .setup(move |app| {
             // 0. 两个透明层默认隐藏，先按多显示器虚拟桌面定位再显示，避免闪一下小窗口
@@ -286,7 +341,8 @@ pub fn run() {
             if let Some(bounds) = initial_bounds {
                 fit_overlays(app.handle(), bounds);
             }
-            for label in OVERLAY_LABELS {
+            fit_snow_windows(app.handle());
+            for label in ["christmas-pet"] {
                 if let Some(win) = app.get_webview_window(label) {
                     let _ = win.show();
                 }
@@ -295,9 +351,6 @@ pub fn run() {
             let _ = app.emit("monitor-rects-changed", monitor_rects(app.handle()));
 
             // 1. 飘雪背景层永久开启鼠标穿透
-            if let Some(snow_win) = app.get_webview_window("snow-overlay") {
-                let _ = snow_win.set_ignore_cursor_events(true);
-            }
 
             // 2. macOS 隐藏 Dock 图标
             #[cfg(target_os = "macos")]
@@ -345,6 +398,7 @@ pub fn run() {
                         if let Some(bounds) = virtual_desktop_bounds(&handle) {
                             if Some(bounds) != last_bounds {
                                 fit_overlays(&handle, bounds);
+                                fit_snow_windows(&handle);
                                 last_bounds = Some(bounds);
                                 let _ = handle.emit("taskbar-bases-changed", &taskbar_bases(&handle));
                                 let _ = handle.emit("monitor-rects-changed", monitor_rects(&handle));

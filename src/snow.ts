@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 
 const canvas = document.getElementById('snow-canvas') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
+let localBaseY: number | null = null;
 
 interface Flake {
   x: number;
@@ -33,6 +34,7 @@ let taskbarBases: TaskbarBase[] = [];
 let monitorRects: MonitorRect[] = [];
 const monitorAt = (x: number, y: number) => monitorRects.find((m) => x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
 const baseYAt = (x: number): number => {
+  if (localBaseY !== null) return localBaseY;
   const seg = taskbarBases.find((s) => x >= s.x1 && x <= s.x2);
   return seg ? seg.y : canvas.height - CONTROL_BAR_RESERVE;
 };
@@ -101,6 +103,21 @@ function resize() {
 
 function drawSnowBank() {
   if (!snowHeights.length) return;
+  if (localBaseY !== null) {
+    const y = localBaseY;
+    ctx.beginPath();
+    ctx.moveTo(0, y - getSnowHeightAt(0));
+    for (let i = 0; i < snowHeights.length; i++) ctx.lineTo(Math.min(canvas.width, i * SNOW_STEP), y - snowHeights[i]);
+    ctx.lineTo(canvas.width, y + TASKBAR_OVERLAP);
+    ctx.lineTo(0, y + TASKBAR_OVERLAP);
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(0, y - MAX_SNOW_BANK, 0, y);
+    grad.addColorStop(0, 'rgba(248, 250, 252, 0.9)');
+    grad.addColorStop(1, 'rgba(203, 213, 225, 0.95)');
+    ctx.fillStyle = grad;
+    ctx.fill();
+    return;
+  }
   // Paint each monitor segment independently: displays can have different
   // taskbar heights and may sit above/below one another in the virtual desktop.
   const segments = taskbarBases.length ? taskbarBases : [{ x1: 0, x2: canvas.width, y: canvas.height - CONTROL_BAR_RESERVE }];
@@ -141,7 +158,7 @@ function loop() {
     f.y += f.speedY;
     f.swayPhase += 0.018;
     f.x += Math.sin(f.swayPhase) * f.swayAmp;
-    const monitor = monitorAt(f.x, f.y);
+    const monitor = localBaseY !== null ? { x: 0, y: 0, width: canvas.width, height: canvas.height } : monitorAt(f.x, f.y);
     if (!monitor) {
       f.x += f.x < 0 ? 10 : -10;
       f.y = -10;
@@ -176,6 +193,16 @@ listen<{ count: number; scale: number }>('snow-density-changed', (e) => {
   }
   syncFlakes();
 });
+setInterval(() => {
+  invoke<[number, number]>('get_snow_density').then(([count, scale]) => {
+    if (count === targetCount && scale === flakeScale) return;
+    const previous = flakeScale || 1;
+    targetCount = count;
+    flakeScale = scale;
+    for (const flake of flakes) flake.r = Math.max(0.5, flake.r * scale / previous);
+    syncFlakes();
+  }).catch(() => {});
+}, 1000);
 
 listen<{ x: number; radius: number }>('snow-consumed', (e) => {
   consumeSnowAt(e.payload.x, e.payload.radius);
@@ -189,3 +216,4 @@ invoke<TaskbarBase[]>('get_taskbar_bases')
   .then((bases) => { if (bases.length) taskbarBases = bases; })
   .catch(() => {});
 invoke<MonitorRect[]>('get_monitor_rects').then((rects) => { if (rects.length) monitorRects = rects; }).catch(() => {});
+invoke<{ y: number }>('get_snow_screen').then((screen) => { if (screen) localBaseY = screen.y; }).catch(() => {});

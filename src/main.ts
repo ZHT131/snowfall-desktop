@@ -169,7 +169,7 @@ function syncHitBoxes() {
         x: 0,
         y: Math.max(0, window.innerHeight - CONTROL_BAR_RESERVE - SNOW_ZONE),
         width: window.innerWidth,
-        height: SNOW_ZONE,
+        height: SNOW_ZONE - TASKBAR_GUARD,
       });
     }
   }
@@ -526,6 +526,7 @@ document.getElementById('btn-snow')!.addEventListener('click', () => {
   const level = SNOW_LEVELS[state.snowIdx];
   document.getElementById('label-snow')!.textContent = level.name;
   emit('snow-density-changed', { count: level.count, scale: level.scale }).catch(() => {});
+  invoke('set_snow_density', { count: level.count, scale: level.scale }).catch(() => {});
 });
 document.getElementById('btn-shake')!.addEventListener('click', () => {
   const wrapper = document.getElementById('tree-wrapper')!;
@@ -669,6 +670,7 @@ initBarPosition();
 setTimeout(() => {
   const level = SNOW_LEVELS[state.snowIdx];
   emit('snow-density-changed', { count: level.count, scale: level.scale }).catch(() => {});
+  invoke('set_snow_density', { count: level.count, scale: level.scale }).catch(() => {});
 }, 400);
 
 window.addEventListener('resize', () => {
