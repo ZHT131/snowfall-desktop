@@ -1,6 +1,6 @@
 [package]
 name = "xmas-desktop-pet"
-version = "1.0.0"
+version = "1.0.1"
 description = "Cross-platform interactive Christmas desktop overlay"
 authors = ["Xmas Desktop Pet"]
 edition = "2021"
